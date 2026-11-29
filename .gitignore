@@ -9,3 +9,17 @@ test/sim_build
 test/__pycache__/
 test/results.xml
 test/gate_level_netlist.v
+
+# Traffic Light Controller
+__pycache__/
+*.pyc
+.venv/
+test/sim_build/
+test/results.xml
+test/tb.fst
+test/tb.vcd
+test/gate_level_netlist.v
+
+# Local synthesis artifacts
+build/
+*.log

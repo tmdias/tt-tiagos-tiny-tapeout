@@ -1,48 +1,51 @@
-# Tiny Tapeout project information (Wokwi project)
+# Tiny Tapeout SKY130 project metadata
 project:
-  wokwi_id: "481590604845807617" # Set this to the ID of your Wokwi project (the number from the project's URL)
-  title: "Tiago's Tiny Tapeout Project" # Project title
-  author: "Tiago M Dias" # Your name
-  discord: "" # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description: "8 bit random number generator" # One line description of what your project does
-  language: "Wokwi" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz: 10000 # Clock frequency in Hz (or 0 if not applicable)
-
-  # How many tiles your design occupies? A single tile is about 167x108 uM.
-  tiles: "1x1" # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2 or 8x2
-
-# The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
-# This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
+  title: Traffic Light Controller
+  author: Tiago M Dias
+  discord: ''
+  description: Configurable traffic light controller with request memory and hexadecimal
+    countdown display
+  language: Verilog
+  clock_hz: 1024
+  tiles: 1x1
+  top_module: tt_um_tmdias_traffic_light_controller
+  source_files:
+  - button_debouncer.v
+  - clock_divider.v
+  - comparator.v
+  - control_unit.v
+  - dff.v
+  - down_counter.v
+  - hex_to_7seg_decoder.v
+  - mux2.v
+  - register.v
+  - reset_synchronizer.v
+  - traffic_light_controller.v
+  - tt_um_tmdias_traffic_light_controller.v
+  - up_counter.v
 pinout:
-  # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
-
-  # Outputs
-  uo[0]: "sevseg_a"
-  uo[1]: "sevseg_b"
-  uo[2]: "sevseg_c"
-  uo[3]: "sevseg_d"
-  uo[4]: "sevseg_e"
-  uo[5]: "sevseg_f"
-  uo[6]: "sevseg_g"
-  uo[7]: "sevseg_dp"
-
-  # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
-
-# Do not change!
+  ui[0]: BUTTON
+  ui[1]: TIME_GUARD[0]
+  ui[2]: TIME_GUARD[1]
+  ui[3]: TIME_GUARD[2]
+  ui[4]: TIME_RED_ON[0]
+  ui[5]: TIME_RED_ON[1]
+  ui[6]: TIME_RED_ON[2]
+  ui[7]: TIME_RED_ON[3]
+  uo[0]: SEG_A
+  uo[1]: SEG_B
+  uo[2]: SEG_C
+  uo[3]: SEG_D
+  uo[4]: SEG_E
+  uo[5]: SEG_F
+  uo[6]: SEG_G
+  uo[7]: BUTTON_MEM (DP)
+  uio[0]: RED
+  uio[1]: YELLOW
+  uio[2]: GREEN
+  uio[3]: STATE[0]
+  uio[4]: STATE[1]
+  uio[5]: STATE[2]
+  uio[6]: OSC_1HZ
+  uio[7]: MATCH_GUARD
 yaml_version: 6

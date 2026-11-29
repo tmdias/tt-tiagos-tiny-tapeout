@@ -1,0 +1,29 @@
+name: test
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -r test/requirements.txt
+      - name: Compile Verilog-2005 and run elementary component tests
+        run: |
+          iverilog -g2005 -Wall -s tt_um_tmdias_traffic_light_controller -o /tmp/controller.vvp src/*.v
+          iverilog -g2005 -Wall -s tb_components -o /tmp/components.vvp src/*.v test/tb_components.v
+          vvp /tmp/components.vvp
+      - name: Run RTL simulation
+        working-directory: test
+        run: |
+          make
+          python -m cocotb_tools.check_results results.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: |
+            test/results.xml
+            test/tb.fst
