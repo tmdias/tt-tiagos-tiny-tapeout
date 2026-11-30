@@ -1,4 +1,6 @@
-# Validation and sign-off status — revision 1.0
+# Validation report — revision 1.0
+
+Local release candidate: Slew v5 (November 30, 2026). This report records pre-silicon verification; it is not a silicon characterization or a certification of hazard-free operation.
 
 ## Performed
 
@@ -54,27 +56,103 @@ The supplied Yosys synthesis log and exported Verilog/JSON netlists were generat
 
 The four Yosys-counted warnings (`Complex async reset for dff`) concern the four down-counter bits. Each was mapped to a generic set/reset flip-flop, with `S = pl & d[i]` and `R = pl & ~d[i]`. The netlist also retains three state flip-flops connected to the diagnostic state output and the expected clock-domain interconnections. These are encouraging generic synthesis results, not proof of legal physical mapping or hazard-free asynchronous control.
 
-### Outstanding validation
+## SKY130 physical implementation — 2026-11-30
 
-The final source revision still requires the official CI tests, SKY130 technology mapping, gate-level regression, physical timing verification, placement and routing, DRC/LVS, and Tiny Tapeout precheck. The generic synthesis should be repeated on the final committed source. The local cocotb build is a development version, not the exact stable version pinned for CI. Verilator version availability was verified, but a separate local lint run has not been reported. No physical area or fabrication-readiness claim is made.
+The initial TTSKY26d implementation at commit `07319bf` passed the remote workflows and Precheck. The local flow reproduced the initial results and was then optimized without modifying the functional RTL. The final local candidate is Slew v5; its final remote workflow results have not yet been obtained.
 
-## Required engineering checks
-
-| Item | Required evidence |
+| Component | Validated version / configuration |
 | --- | --- |
-| RTL functionality | Local elementary-component and cocotb tests passed. Repeat in CI and extend coverage where needed, particularly around reset and phase boundaries. |
-| Asynchronous parallel load | Confirm Yosys infers the expected set/reset flip-flop behavior for each down-counter bit; confirm legal SKY130 HD mapping, including set/reset priority, mutual exclusion and pulse width. If mapping fails, revisit the RTL or mapping explicitly; do not silently change the approved architecture. |
-| State encoding | Inspect the synthesized register and decode logic. The `fsm_encoding = "none"` attribute is intended to suppress automatic FSM recoding; Boolean equivalence does not guarantee hazard-free gates. |
-| Generated clocks | Confirm clock relationships and propagation to divider output and debouncer output nets. Add and verify generated-clock/aperiodic event-clock constraints based on actual mapped pin names. Do not mark the related domains asynchronous merely to suppress violations. |
-| Recovery/removal and setup/hold | Check asynchronous preset/reset assertion and release against the 1 Hz and event clock, and status paths into MCLK. Review minimum pulse widths and the possible `en_guard` pulse. |
-| Debounce and configuration | Confirm synchronizer implementation and asynchronous input assumptions; DIP switches must be stable before reset release and capture. Confirm the physical timing of reset synchronization in both derived clock domains. |
-| Reset transitions | Analyze transitions from every operating state to `init_config`. Normal-transition encoding analysis does not prove these safe. Verify request and guard initialization, and that transient down-counter values are overwritten before use. |
-| Functional limitations | Confirm that one pending request, reset priority, a brief zero on display, and phase-dependent timing are acceptable. A request coinciding with active request reset may be lost. |
-| Area and sign-off | Confirm fit in 1x1 tile, GDS build, DRC/LVS/precheck, gate-level tests and all relevant timing checks. |
-| Demo board | Confirm 1024 Hz clock generation, switch/button wiring, reset behavior and display polarity for the actual board revision. |
+| LibreLane | 3.0.14 (Docker) |
+| Tiny Tapeout support tools | `41dbb514` |
+| PDK | sky130A, open_pdks revision `8afc8346a57fe1ab7934ba5a6056ea8b43078e71` |
+| Standard-cell library | sky130_fd_sc_hd |
+| Tile | 1x1 |
+| MCLK constraint | 20 ns (50 MHz) |
+| Nominal application clock | 1024 Hz |
 
-## Initial physical configuration
+### Timing constraints and physical optimization
 
-`src/config.json` retains the standard Tiny Tapeout SKY130 template settings with `CLOCK_PERIOD = 20` ns and `CLOCK_PORT = "clk"`. The 20 ns value is a conservative initial implementation target, not the board operating period (976562.5 ns at 1024 Hz). No custom SDC has been activated because the actual post-synthesis pin/net names and generated-clock handling have not yet been inspected. The default configuration alone is not sufficient to sign off this multi-clock design. In particular, review coverage of all sequential endpoints and avoid unverified clock exceptions.
+The initial implementation constrained only MCLK, leaving 13 sequential clock pins without an associated clock. The final timing model uses the following clocks (times in ns, at the implementation constraint):
 
-The next implementation step is to run the official TTSKY26d workflows, inspect technology mapping, and establish and verify the final clock constraints. If a synthesis or timing issue necessitates an architectural change, record the change and revalidate the functional behavior before submission.
+| Clock | Period | Rising edge | Falling edge |
+| --- | ---: | ---: | ---: |
+| clk | 20 | 0 | 10 |
+| osc_1hz | 20480 | 10220 | 20460 |
+| osc_64hz | 320 | 140 | 300 |
+| button_event | 320 | 140 | 300 |
+
+The first two generated clocks use explicit edge indices to preserve the divider phase relationship. The event clock is a periodic timing abstraction of the debounced button's possible rising edges; it is not a periodic signal in operation. The default LibreLane I/O constraints, clock uncertainty, and electrical limits are retained.
+
+Applying all clocks during CTS caused an unexpected OpenROAD failure while treating the divider output network as a clock tree. Restricting CTS to the primary clock avoided this failure, but a primary-clock-only optimization followed by full-clock signoff revealed 114 hold/removal occurrences. The final `timing_pnr.sdc` therefore selects the full constraints in `OpenROAD.ResizerTimingPostCTS` and `OpenROAD.ResizerTimingPostGRT` and uses the default primary-clock constraints in other PnR steps. `SIGNOFF_SDC_FILE` selects `timing.sdc` throughout signoff STA. The clock driver pins are resolved from named nets rather than hard-coded cell instance numbers.
+
+The linter excludes `TIMESCALEMOD` only for black-box models, in addition to the preexisting black-box exceptions. No project RTL warnings are suppressed by this change. The final flow also enables design repair and timing repair after global routing, with slew margins of 30% after global placement and 40% after global routing. The electrical limits themselves were not relaxed.
+
+| Iteration | Maximum slew violations | Hold/removal occurrences | Flow result |
+| --- | ---: | ---: | --- |
+| Initial implementation | 41 | 0 (incomplete clock coverage) | PASS |
+| SDC v2 | 41 | 114 | FAIL |
+| SDC v3 | 41 | 0 | PASS |
+| Slew v1 | 41 | 0 | PASS |
+| Slew v2 | 11 | 6 | FAIL |
+| Slew v3 | 11 | 0 | PASS |
+| Slew v4 | 8 | 0 | PASS |
+| Slew v5 | 0 | 0 | PASS |
+
+### Physical implementation results
+
+| Metric | Initial local implementation | Final local implementation |
+| --- | ---: | ---: |
+| Standard cells (including taps) | 473 | 490 |
+| Standard-cell area (µm², including taps) | 2990.37 | 3114.24 |
+| Core utilization (including taps) | 18.13% | 18.88% |
+| Mapped sequential cells | 35 | 35 |
+| Routed wire length (µm) | 4620 | 4840 |
+| Lint warnings | 446 | 0 |
+| Worst reported setup slack (ns) | +9.849350 | +7.445154 |
+| Worst reported hold slack (ns) | +0.110264 | +0.034707 |
+| Maximum slew violations | 41 | 0 |
+| Maximum capacitance/fanout violations | 0 / 0 | 0 / 0 |
+| Magic DRC and LVS errors | 0 / 0 | 0 / 0 |
+
+The baseline timing results are not directly comparable in coverage because only MCLK was constrained. The `design__instance__count__hold_buffer` metric in the final run is 4, reflecting the last repair step rather than the total number of delay elements. Local KLayout DRC and XOR are disabled by the project's physical configuration and are not claimed as passed. The final metrics report zero antenna violations and zero critical disconnected pins.
+
+### Nine-corner static timing analysis
+
+| Parasitic / PVT corner | Worst setup slack (ns) | Worst hold slack (ns) |
+| --- | ---: | ---: |
+| min_ff_n40C_1v95 | 13.120430 | 0.034707 |
+| nom_ff_n40C_1v95 | 13.098607 | 0.035743 |
+| max_ff_n40C_1v95 | 13.076305 | 0.036655 |
+| min_tt_025C_1v80 | 11.704755 | 0.200895 |
+| nom_tt_025C_1v80 | 11.674788 | 0.202422 |
+| max_tt_025C_1v80 | 11.644985 | 0.203631 |
+| min_ss_100C_1v60 | 7.555635 | 0.679137 |
+| nom_ss_100C_1v60 | 7.500097 | 0.681882 |
+| max_ss_100C_1v60 | 7.445154 | 0.683930 |
+
+All nine corners report zero setup, hold, slew, capacitance and fanout violations. Recovery and removal are included in the applicable max/min path checks. The STA reports are the evidence for the full-clock analysis; the SDC exported in `final/sdc` may reflect the primary-clock-only PnR constraint rather than the full signoff constraint. Preserve the two source SDC files and the final post-PnR reports when archiving results.
+
+### Final functional gate-level regression
+
+The final powered netlist (`final/pnl/*.pnl.v`) was simulated with Icarus Verilog 14.0 (devel), cocotb 2.1.0.dev0+41564633, and the SKY130 HD functional Verilog models with power pins enabled. The logical-only netlist lacks the power ports expected by the testbench and must not be used with this configuration.
+
+| Test | Result | Simulated time (ns) |
+| --- | --- | ---: |
+| default_cycle_and_pending_during_red | PASS | 25098500 |
+| zero_guard_short_red_and_held_button | PASS | 5889500 |
+| maximum_configuration_and_reset | PASS | 39002000 |
+| Total | 3 PASS, 0 FAIL, 0 SKIP | 69990000 |
+
+Wall-clock time: 4.35 s. The regression uses a 1 us MCLK period with the original divider ratios. The tests verify pin-level behavior under the exercised scenarios, not cycle-by-cycle equivalence for all input sequences. No SDF back-annotation was used; the functional simulation is not timing validation.
+
+## Limitations and remaining sign-off work
+
+- **Timing abstraction:** the OpenSTA clock report shows an anomalous approximately 140 ns skew for `osc_64hz` at a generated-clock source. Path inspection suggests phase accounting, but this interpretation has not been conclusively resolved. Signals such as the debounced button also serve as data in feedback logic; their dual clock/data timing interpretation warrants independent review. Default I/O constraints are generic, not a measured board timing contract. Zero violations apply to the analyzed model only.
+- **Asynchronous logic:** legal SKY130 set/reset flip-flop mapping was observed. Static timing analysis and ideal state-code enumeration do not establish mutual exclusion or absence of glitches in physical asynchronous control paths, especially at reset and state transitions. The delay buffers added by the resizer can change relative path delays. A debounced request coincident with an active request reset may be lost by design.
+- **Simulation:** SDF files were generated for nine corners but have not been annotated in simulation. Minimum-pulse behavior, metastability, reset transitions and phase-boundary cases merit further investigation. The 50 MHz timing constraint is not a silicon-characterized Fmax.
+- **External hardware:** the nominal 1024 Hz clock, board reset, display polarity, pin mapping and output loading must be confirmed on the actual ETR board and fabricated chip. No silicon measurements exist yet. This is an educational design, not a safety-certified traffic controller.
+- **Final submission:** repeat the official RTL and gate-level tests, GDS build, docs generation and Tiny Tapeout Precheck on the final committed configuration. Compare the remote metrics with the local candidate before submission. The initial remote PASS does not certify the revised physical implementation.
+
+## Reproduction and retained evidence
+
+Use the commands in [README.md](README.md) with the listed tool versions. Preserve the final metrics, post-PnR STA reports, SDF, netlists, hardening log, functional test results and FST in a local implementation archive; commit the RTL, configuration, source SDC, tests and documentation rather than generated implementation artifacts. The initial generic synthesis output and static checks are recorded in the existing `test/` logs; the final local metrics are the source of the physical results above.

@@ -70,11 +70,39 @@ The tests accelerate the external clock to a 1 us simulated period while preserv
 yosys -p 'read_verilog src/*.v; synth -top tt_um_tmdias_traffic_light_controller; check -assert; stat'
 ```
 
+## Local physical implementation (SKY130)
+
+Use a separate terminal without the OSS CAD Suite environment. The validated local flow used LibreLane 3.0.14 in Docker, the SKY130A PDK installed via Ciel, and Tiny Tapeout support tools at commit `41dbb514`. Follow the [Tiny Tapeout local hardening guide](https://tinytapeout.com/guides/local-hardening/) for installation. From the repository root, with the LibreLane virtual environment active and the validated PDK available:
+
+```sh
+export PDK_ROOT="$HOME/ttsetup/pdk"
+export PDK=sky130A
+export LIBRELANE_TAG=3.0.14
+./tt/tt_tool.py --pdk "$PDK" --create-user-config
+set -o pipefail
+./tt/tt_tool.py --pdk "$PDK" --harden 2>&1 | tee hardening.log
+```
+
+The project retains a 20 ns implementation constraint. `src/timing_pnr.sdc` applies the primary clock during CTS and all four clock definitions during the enabled timing-repair stages; `src/timing.sdc` supplies the full signoff constraints. Do not commit generated `src/user_config.json`, `src/config_merged.json`, `runs/`, or generated netlists.
+
+To verify the final powered netlist, activate the OSS CAD Suite in a separate terminal, set `PDK_ROOT` as above, and run from the repository root:
+
+```sh
+cp runs/wokwi/final/pnl/*.pnl.v test/gate_level_netlist.v
+cd test
+make clean
+make GATES=yes
+python3 -m cocotb_tools.check_results results.xml
+cd ..
+```
+
+This is functional gate-level simulation without SDF annotation.
+
 ## Tiny Tapeout integration and validation
 
 The project targets the [Tiny Tapeout SKY130 Verilog template](https://github.com/TinyTapeout/ttsky-verilog-template) and the `ttsky26d` actions. The documentation workflow uses `info.yaml` and `docs/info.md` to generate the datasheet preview.
 
-Local Verilog compilation, elementary-component simulation, all three RTL cocotb tests, and generic Yosys synthesis have passed. The RTL tests were repeated successfully after adding explicit `timescale` directives. See [VALIDATION.md](VALIDATION.md) for tool versions, results, limitations, and outstanding sign-off requirements. SKY130 technology mapping, gate-level simulation, timing analysis, physical verification, and the official workflows remain pending.
+Local RTL verification, SKY130 technology mapping, physical implementation, nine-corner static timing analysis, and all three final functional gate-level tests have passed the reported checks. The local release candidate has zero reported setup, hold, slew, capacitance, fanout, Magic DRC, LVS and antenna violations. The nominal clock is 1024 Hz; 50 MHz is the implementation constraint, not a measured maximum frequency. The final configuration still requires the remote CI and Tiny Tapeout Precheck on the submitted commit. See [VALIDATION.md](VALIDATION.md) for the scope of these results and remaining limitations.
 
 ## License
 
